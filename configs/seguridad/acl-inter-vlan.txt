@@ -1,0 +1,66 @@
+! ============================================================
+! ACLs INTER-VLAN — FILTRADO DE TRAFICO
+! XtimaCredit - Proyecto TI-203 | ITLA 2026
+! ============================================================
+! Aplicar en switches de distribucion L3 (SWM1, SWM2)
+! y en los routers de cada sede
+
+! ============================================================
+! NAT EXCLUSION ACL — RO-STGO (Router Santiago)
+! Excluye trafico inter-sedes del NAT overload
+! ============================================================
+ip access-list extended NAT-EXCLUCION
+ deny   ip 192.168.2.0  0.0.0.31  192.168.0.0 0.0.3.255
+ deny   ip 192.168.2.32 0.0.0.15  192.168.0.0 0.0.3.255
+ deny   ip 192.168.2.48 0.0.0.7   192.168.0.0 0.0.3.255
+ deny   ip 192.168.2.64 0.0.0.31  192.168.0.0 0.0.3.255
+ deny   ip 192.168.3.8  0.0.0.3   192.168.0.0 0.0.3.255
+ permit ip 192.168.0.0  0.0.3.255 any
+exit
+
+ip nat inside source list NAT-EXCLUCION interface e0/0 overload
+
+! Interface marcada como NAT outside
+interface e0/0
+ ip nat outside
+interface e0/1
+ ip nat inside
+
+! ============================================================
+! NAT VPN ACL — R2-ROMANA (Router La Romana)
+! Excluye trafico VPN del NAT overload
+! ============================================================
+ip access-list extended NAT-VPN
+ deny   ip 192.168.0.0  0.0.3.255 192.168.0.0 0.0.3.255
+ permit ip 192.168.2.160 0.0.0.31 any
+ permit ip 192.168.2.192 0.0.0.15 any
+ permit ip 192.168.2.64  0.0.0.63 any
+exit
+
+ip nat inside source list NAT-VPN interface Ethernet0/1 overload
+
+! ============================================================
+! PORT FORWARDING — RO-STGO
+! Redirige trafico HTTP externo al servidor web interno
+! ============================================================
+ip nat inside source static tcp 192.168.2.34 80 10.0.0.177 80
+
+! ============================================================
+! ACL NTP — Permite sincronizacion solo a redes internas
+! ============================================================
+access-list 10 permit 192.168.0.0 0.0.3.255
+ntp access-group serve 10
+
+! ============================================================
+! PROTECCION CENTRO DE DATOS — SANTIAGO (Modelo)
+! Bloquea acceso desde Ventas/Admin hacia el Centro de Datos
+! Aplicar en SVI de VLAN 14 o VLAN 15 del SW-STGO-CORE
+! ============================================================
+! ip access-list extended PROTECT-DATACENTER
+!  deny   ip 192.168.3.0  0.0.0.15 192.168.3.32 0.0.0.7
+!  deny   ip 192.168.3.40 0.0.0.7  192.168.3.32 0.0.0.7
+!  permit ip any any
+! exit
+!
+! interface Vlan15
+!  ip access-group PROTECT-DATACENTER in

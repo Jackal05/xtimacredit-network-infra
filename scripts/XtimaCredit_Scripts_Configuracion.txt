@@ -1,0 +1,1795 @@
+! ============================================================
+! XTIМACREDIT - SCRIPTS DE CONFIGURACION
+! Proyecto Final TI-203 | ITLA 2026
+! Empresa 3 | Red: 192.168.0.0/16
+! Prof. Onel Luis Pelegrino
+! ============================================================
+!
+! INDICE DE DISPOSITIVOS:
+!  1. R1-Core          (Router Central - Santo Domingo)
+!  2. SWM1             (Switch Multilayer 1 - Santo Domingo)
+!  3. SWM2             (Switch Multilayer 2 - Santo Domingo)
+!  4. SWAC1            (Switch Acceso 1 - RRHH - Santo Domingo)
+!  5. SWAC2            (Switch Acceso 2 - Marketing - Santo Domingo)
+!  6. SWAC3            (Switch Acceso 3 - Soporte - Santo Domingo)
+!  7. RO-STGO          (Router Borde - Santiago)
+!  8. SWM3-SANTIAGO    (Switch Multilayer Core - Santiago)
+!  9. SW-STGO-AC1      (Switch Acceso - Santiago)
+! 10. R2-ROMANA        (Router Borde - La Romana)
+! 11. SWA13            (Switch Distribucion - La Romana)
+! 12. SW-ROMANA-AC1    (Switch Acceso - La Romana)
+! ============================================================
+
+
+! ############################################################
+! 1. R1-CORE - ROUTER CENTRAL SANTO DOMINGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname R1-Core
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+! --- Credenciales ---
+enable secret XtimaCredit2026
+username soporte privilege 15 secret XtimaCredit2026
+
+! --- Dominio y SSH ---
+no ip domain lookup
+ip domain name santodomingo.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+crypto key generate rsa modulus 2048
+
+! --- DHCP Pools Santo Domingo ---
+ip dhcp relay information trust-all
+ip dhcp excluded-address 192.168.0.1 192.168.0.9
+ip dhcp excluded-address 192.168.0.129 192.168.0.137
+ip dhcp excluded-address 192.168.1.1 192.168.1.9
+ip dhcp excluded-address 192.168.1.129 192.168.1.137
+ip dhcp excluded-address 192.168.1.193 192.168.1.198
+
+ip dhcp pool VLAN10
+ network 192.168.0.0 255.255.255.128
+ default-router 192.168.0.1
+ dns-server 192.168.2.34
+ lease 7
+
+ip dhcp pool VLAN11
+ network 192.168.0.128 255.255.255.128
+ default-router 192.168.0.129
+ dns-server 192.168.2.34
+ lease 7
+
+ip dhcp pool VLAN12
+ network 192.168.1.0 255.255.255.128
+ default-router 192.168.1.1
+ dns-server 192.168.2.34
+ lease 7
+
+ip dhcp pool VLAN13
+ network 192.168.1.128 255.255.255.192
+ default-router 192.168.1.129
+ dns-server 192.168.2.34
+ lease 7
+
+! --- Interfaces ---
+interface Ethernet0/0
+ description Conexion al SWM1
+ ip address 192.168.3.1 255.255.255.252
+ ip nat inside
+ ip ospf 1 area 1
+ no shutdown
+
+interface Ethernet0/1
+ description Conexion al SWM2
+ ip address 192.168.3.5 255.255.255.252
+ ip nat inside
+ ip ospf 1 area 1
+ no shutdown
+
+interface Ethernet0/2
+ description LINK ISP - WAN
+ ip address dhcp
+ ip nat outside
+ no shutdown
+
+interface Ethernet0/3
+ description PUERTO_NO_USADO
+ shutdown
+
+! --- OSPF ---
+router ospf 1
+ router-id 1.1.1.1
+ passive-interface default
+ no passive-interface Ethernet0/0
+ no passive-interface Ethernet0/1
+ network 192.168.3.0 0.0.0.3 area 1
+ network 192.168.3.4 0.0.0.3 area 1
+ default-information originate
+
+! --- NAT ---
+ip access-list extended NAT-INTERNAS
+ deny   ip 192.168.0.0 0.0.3.255 192.168.0.0 0.0.3.255
+ permit ip 192.168.0.0 0.0.3.255 any
+
+ip nat inside source list NAT-INTERNAS interface Ethernet0/2 overload
+
+! --- Acceso Remoto ---
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+! --- Banner ---
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+
+no ip http server
+no ip http secure-server
+end
+write memory
+
+
+! ############################################################
+! 2. SWM1 - SWITCH MULTILAYER 1 - SANTO DOMINGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname SWM1
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+enable secret XtimaCredit2026
+username soporte privilege 15 secret XtimaCredit2026
+
+! --- VLSM Santo Domingo ---
+! VLAN 10 RRHH:       192.168.0.0/25   GW: 192.168.0.1
+! VLAN 11 DEPTO4:     192.168.0.128/25 GW: 192.168.0.129
+! VLAN 12 SOPORTE:    192.168.1.0/25   GW: 192.168.1.1
+! VLAN 13 DESARROLLO: 192.168.1.128/26 GW: 192.168.1.129
+! VLAN 14 MGMT:       192.168.1.192/27 GW: 192.168.1.193
+
+no ip domain-lookup
+ip domain-name santodomingo.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+crypto key generate rsa modulus 2048
+
+! --- VLANs ---
+vlan 10
+ name RRHH
+vlan 11
+ name MARKETING
+vlan 12
+ name SOPORTE
+vlan 13
+ name DESARROLLO
+vlan 14
+ name MANAGEMENT
+vlan 99
+ name NATIVA
+vlan 500
+ name MGMT_TRUNK
+vlan 999
+ name PUERTOS_INACTIVOS
+
+! --- Spanning Tree ---
+spanning-tree mode rapid-pvst
+spanning-tree extend system-id
+spanning-tree vlan 10,20,30,40,50,99 priority 24576
+
+! --- DHCP Snooping ---
+ip dhcp snooping vlan 10-14,99,500
+no ip dhcp snooping information option
+
+! --- EtherChannel hacia SWM2 ---
+interface range Ethernet0/1 - 3
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ channel-group 1 mode active
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Port-channel1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+! --- Uplink a R1-Core ---
+interface Ethernet0/0
+ no switchport
+ ip address 192.168.3.2 255.255.255.252
+ ip ospf 1 area 1
+ no shutdown
+
+! --- Trunks hacia switches de acceso ---
+interface Ethernet1/0
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Ethernet1/1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Ethernet1/2
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+! --- Puerto acceso directo (opcional) ---
+interface Ethernet1/3
+ switchport access vlan 99
+ switchport mode access
+ switchport nonegotiate
+
+! --- SVIs con HSRP (SWM1 es primario prioridad 120) ---
+interface Vlan10
+ ip address 192.168.0.2 255.255.255.128
+ ip access-group PROTECT_MANAGEMENT in
+ standby version 2
+ standby 10 ip 192.168.0.1
+ standby 10 priority 120
+ standby 10 preempt
+ ip ospf 1 area 3
+ no shutdown
+
+interface Vlan11
+ ip address 192.168.0.130 255.255.255.128
+ ip access-group PROTECT_MANAGEMENT in
+ standby version 2
+ standby 11 ip 192.168.0.129
+ standby 11 priority 120
+ standby 11 preempt
+ no shutdown
+
+interface Vlan12
+ ip address 192.168.1.2 255.255.255.128
+ ip access-group PROTECT_MANAGEMENT in
+ standby version 2
+ standby 12 ip 192.168.1.1
+ standby 12 priority 120
+ standby 12 preempt
+ no shutdown
+
+interface Vlan13
+ ip address 192.168.1.130 255.255.255.192
+ ip access-group PROTECT_MANAGEMENT in
+ standby version 2
+ standby 13 ip 192.168.1.129
+ standby 13 priority 120
+ standby 13 preempt
+ no shutdown
+
+interface Vlan14
+ description MANAGEMENT
+ ip address 192.168.1.194 255.255.255.224
+ standby version 2
+ standby 14 ip 192.168.1.193
+ standby 14 priority 110
+ standby 14 preempt
+ no shutdown
+
+! --- OSPF ---
+router ospf 1
+ router-id 3.3.3.3
+
+! --- ACL de proteccion MGMT ---
+ip access-list extended PROTECT_MANAGEMENT
+ deny   ip any 192.168.1.192 0.0.0.31
+ permit ip any any
+
+! --- SSH y Acceso ---
+ip http server
+ip http secure-server
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory
+
+
+! ############################################################
+! 3. SWM2 - SWITCH MULTILAYER 2 - SANTO DOMINGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname SWM2
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+enable secret XtimaCredit2026
+username soporte privilege 15 secret XtimaCredit2026
+
+no ip domain-lookup
+ip domain-name santodomingo.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+crypto key generate rsa modulus 2048
+
+! --- DHCP Snooping ---
+ip dhcp snooping vlan 10-14,500
+no ip dhcp snooping information option
+
+! --- VLANs ---
+vlan 10
+ name RRHH
+vlan 11
+ name MARKETING
+vlan 12
+ name SOPORTE
+vlan 13
+ name DESARROLLO
+vlan 14
+ name MANAGEMENT
+vlan 99
+ name NATIVA
+vlan 500
+ name MGMT_TRUNK
+
+! --- Spanning Tree (SWM2 es secundario prioridad 28672) ---
+spanning-tree mode rapid-pvst
+spanning-tree extend system-id
+spanning-tree vlan 10,20,30,40,50,99 priority 28672
+
+! --- EtherChannel con SWM1 ---
+interface range Ethernet0/1 - 3
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ channel-group 1 mode active
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Port-channel1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+! --- Uplink a R1-Core ---
+interface Ethernet0/0
+ description Conexion al R1
+ no switchport
+ ip address 192.168.3.6 255.255.255.252
+ ip ospf 1 area 1
+ duplex full
+ no shutdown
+
+! --- Trunks a Access Switches ---
+interface Ethernet1/0
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Ethernet1/1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Ethernet1/2
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Ethernet1/3
+ switchport access vlan 99
+ duplex full
+
+! --- SVIs HSRP (SWM2 secundario prioridad 110) ---
+interface Vlan10
+ description Vlan RRHH
+ ip address 192.168.0.3 255.255.255.128
+ ip access-group PROTECT_MANAGEMENT in
+ ip helper-address 192.168.3.5
+ standby version 2
+ standby 10 ip 192.168.0.1
+ standby 10 priority 110
+ standby 10 preempt
+ no shutdown
+
+interface Vlan11
+ description Vlan Marketing
+ ip address 192.168.0.131 255.255.255.128
+ ip access-group PROTECT_MANAGEMENT in
+ ip helper-address 192.168.3.5
+ standby version 2
+ standby 11 ip 192.168.0.129
+ standby 11 priority 110
+ standby 11 preempt
+ no shutdown
+
+interface Vlan12
+ description Vlan Soporte
+ ip address 192.168.1.3 255.255.255.128
+ ip access-group PROTECT_MANAGEMENT in
+ ip helper-address 192.168.3.5
+ standby version 2
+ standby 12 ip 192.168.1.1
+ standby 12 priority 110
+ standby 12 preempt
+ no shutdown
+
+interface Vlan13
+ description Vlan Desarrollo
+ ip address 192.168.1.131 255.255.255.192
+ ip access-group PROTECT_MANAGEMENT in
+ ip helper-address 192.168.3.5
+ standby version 2
+ standby 13 ip 192.168.1.129
+ standby 13 priority 110
+ standby 13 preempt
+ no shutdown
+
+interface Vlan14
+ description MANAGEMENT
+ ip address 192.168.1.195 255.255.255.224
+ ip helper-address 192.168.3.5
+ standby version 2
+ standby 14 ip 192.168.1.193
+ standby 14 preempt
+ no shutdown
+
+! --- OSPF ---
+router ospf 1
+ router-id 1.1.1.3
+ passive-interface default
+ no passive-interface Ethernet0/0
+ network 192.168.0.0 0.0.0.127 area 1
+ network 192.168.0.128 0.0.0.127 area 1
+ network 192.168.1.0 0.0.0.127 area 1
+ network 192.168.1.128 0.0.0.63 area 1
+ network 192.168.3.4 0.0.0.3 area 1
+
+! --- ACL MGMT ---
+ip access-list extended PROTECT_MANAGEMENT
+ deny   ip any 192.168.1.192 0.0.0.31
+ permit ip any any
+
+ip http server
+ip http secure-server
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory
+
+
+! ############################################################
+! 4. SWAC1 - SWITCH ACCESO 1 (RRHH/DEPTO1) - SANTO DOMINGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname SWAC1
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+username soporte privilege 15 secret XtimaCredit2026
+no aaa new-model
+no ip routing
+
+no ip domain-lookup
+ip domain-name santodomingo.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+crypto key generate rsa modulus 2048
+
+ip dhcp snooping vlan 10-14,99,500
+no ip dhcp snooping information option
+
+spanning-tree mode pvst
+spanning-tree extend system-id
+
+! --- Uplinks (Trunk hacia SWM1 y SWM2) ---
+interface Ethernet0/0
+ description UPLINK-SWM1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10,14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ duplex full
+ no shutdown
+
+interface Ethernet1/0
+ description UPLINK-SWM2
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10,14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ duplex full
+ no shutdown
+
+! --- Puerto acceso RRHH ---
+interface Ethernet0/3
+ description PUERTOS-ACCESO RRHH
+ switchport access vlan 10
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.686a
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ no shutdown
+
+! --- Puertos inactivos (VLAN blackhole) ---
+interface range Ethernet0/1 - 2
+ description PUERTOS-APAGADOS
+ switchport access vlan 999
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ shutdown
+
+interface range Ethernet1/1 - 3
+ description PUERTOS-APAGADOS
+ switchport access vlan 999
+ switchport mode access
+ switchport nonegotiate
+ shutdown
+
+! --- Interfaz de management ---
+interface Vlan14
+ ip address 192.168.1.196 255.255.255.224
+ no shutdown
+
+ip default-gateway 192.168.1.193
+
+ip http server
+ip http secure-server
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory
+
+
+! ############################################################
+! 5. SWAC2 - SWITCH ACCESO 2 (MARKETING) - SANTO DOMINGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname SWAC2
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+username soporte privilege 15 secret XtimaCredit2026
+no aaa new-model
+no ip routing
+
+no ip domain-lookup
+ip domain-name santodomingo.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+crypto key generate rsa modulus 2048
+
+spanning-tree mode pvst
+spanning-tree extend system-id
+
+! --- Uplinks ---
+interface Ethernet0/0
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 11,14
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ duplex full
+ no shutdown
+
+interface Ethernet0/1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 11
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ duplex full
+ no shutdown
+
+! --- Puerto acceso Marketing ---
+interface Ethernet0/2
+ switchport access vlan 11
+ switchport mode access
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.686b
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ duplex full
+ no shutdown
+
+! --- Puertos inactivos ---
+interface range Ethernet0/3 , Ethernet1/0 - 3
+ switchport access vlan 99
+ no shutdown
+
+! --- Management ---
+interface Vlan14
+ ip address 192.168.1.197 255.255.255.224
+ no shutdown
+
+ip default-gateway 192.168.1.193
+
+ip http server
+ip http secure-server
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory
+
+
+! ############################################################
+! 6. SWAC3 - SWITCH ACCESO 3 (SOPORTE/DESARROLLO) - S.D.
+! ############################################################
+
+enable
+configure terminal
+
+hostname SWAC3
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+username soporte privilege 15 secret XtimaCredit2026
+no aaa new-model
+no ip routing
+
+no ip domain-lookup
+ip domain-name santodomingo.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+crypto key generate rsa modulus 2048
+
+spanning-tree mode pvst
+spanning-tree extend system-id
+
+! --- Uplinks ---
+interface Ethernet0/0
+ description UPLINK-SWM2-VLAN12
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 12,14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Ethernet0/1
+ description UPLINK-SWM1-VLAN10
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10,14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+! --- Puerto acceso Soporte ---
+interface Ethernet0/2
+ switchport access vlan 12
+ switchport mode access
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.686c
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ no shutdown
+
+! --- Management ---
+interface Vlan14
+ ip address 192.168.1.198 255.255.255.224
+ no shutdown
+
+ip http server
+ip http secure-server
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory
+
+
+! ############################################################
+! 7. RO-STGO - ROUTER BORDE SANTIAGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname RO-STGO
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+enable secret XtimaCredit2026
+username soporte privilege 15 secret XtimaCredit2026
+
+! --- AAA + RADIUS ---
+aaa new-model
+aaa group server radius G-RADIUS
+ server name RADIUS-CENTRAL
+
+aaa authentication login default group G-RADIUS local
+aaa authorization exec default group G-RADIUS local
+
+! --- Dominio y SSH ---
+no ip domain lookup
+ip domain name xtimacredit.com.do
+ip ssh version 2
+crypto key generate rsa modulus 2048
+
+! VLSM SANTIAGO:
+! VLAN 15 VENTAS:       192.168.2.0/27   GW: 192.168.2.1
+! VLAN 16 DATA CENTER:  192.168.2.32/28  GW: 192.168.2.33
+! VLAN 17 ADMIN:        192.168.2.48/29  GW: 192.168.2.49
+! VLAN 18 MGMT:         192.168.2.64/27  GW: 192.168.2.65
+! P2P STGO-CORE: 192.168.3.8/30   (E0/1)
+! P2P CORE-SW:   192.168.3.10/30  (al SWM3)
+
+! --- NTP ---
+ntp master 5
+ntp update-calendar
+ntp server 192.168.2.34 prefer
+ntp access-group serve 10
+
+! --- Crypto DMVPN ---
+crypto isakmp policy 10
+ encr aes 256
+ hash sha256
+ authentication pre-share
+ group 14
+
+crypto isakmp key XTIME_VPN26 address 0.0.0.0
+
+crypto ipsec transform-set TS-DMVPN esp-aes 256 esp-sha256-hmac
+ mode transport
+
+crypto ipsec profile DMVPN-PROFILE
+ set transform-set TS-DMVPN
+
+! --- Tunnel DMVPN (Spoke Santiago) ---
+interface Tunnel0
+ description ** DMVPN SPOKE - SANTIAGO **
+ ip address 192.168.2.242 255.255.255.240
+ no ip redirects
+ ip nat inside
+ ip nhrp authentication XTIME26
+ ip nhrp map 192.168.2.241 10.0.0.163
+ ip nhrp map multicast 10.0.0.163
+ ip nhrp network-id 1
+ ip nhrp holdtime 300
+ ip nhrp nhs 192.168.2.241
+ ip ospf network point-to-multipoint
+ ip ospf dead-interval 40
+ ip ospf hello-interval 10
+ ip ospf 1 area 0
+ tunnel source Ethernet0/0
+ tunnel mode gre multipoint
+ tunnel key 12345
+ tunnel protection ipsec profile DMVPN-PROFILE
+ no shutdown
+
+! --- Interface WAN (ISP) ---
+interface Ethernet0/0
+ description ** LINK TO ISP **
+ ip address dhcp
+ ip nat outside
+ no lldp transmit
+ no lldp receive
+ no shutdown
+
+! --- Interface LAN (hacia SWM3-SANTIAGO) ---
+interface Ethernet0/1
+ description ** LINK TO SW-STGO-CORE **
+ ip address 192.168.3.9 255.255.255.252
+ ip nat inside
+ ip ospf network point-to-point
+ ip ospf 1 area 2
+ no shutdown
+
+! --- OSPF ---
+router ospf 1
+ router-id 2.2.2.2
+ passive-interface default
+ no passive-interface Ethernet0/0
+ no passive-interface Ethernet0/1
+ no passive-interface Tunnel0
+ network 192.168.2.240 0.0.0.15 area 0
+ default-information originate
+
+! --- NAT ---
+ip access-list extended NAT-EXCLUCION
+ deny   ip 192.168.2.0 0.0.0.31 192.168.0.0 0.0.3.255
+ deny   ip 192.168.2.32 0.0.0.15 192.168.0.0 0.0.3.255
+ deny   ip 192.168.2.48 0.0.0.7 192.168.0.0 0.0.3.255
+ deny   ip 192.168.2.64 0.0.0.31 192.168.0.0 0.0.3.255
+ deny   ip 192.168.3.8 0.0.0.3 192.168.0.0 0.0.3.255
+ permit ip 192.168.0.0 0.0.3.255 any
+ deny   ip 192.168.2.240 0.0.0.15 192.168.0.0 0.0.3.255
+
+ip nat inside source list NAT-EXCLUCION interface Ethernet0/0 overload
+ip nat inside source static tcp 192.168.2.34 80 10.0.0.177 80 extendable
+
+! --- SNMP v3 ---
+access-list 99 permit 192.168.2.35
+snmp-server group ZABBIX-GRP v3 priv read ZABBIX-VIEW
+snmp-server view ZABBIX-VIEW iso included
+snmp-server community UNUSED RO 99
+snmp-server location Santiago-RO
+snmp-server contact noc@xtimacredit.com.do
+snmp-server host 192.168.2.35 version 3 priv zabbixuser
+
+! --- RADIUS ---
+radius server RADIUS-CENTRAL
+ address ipv4 192.168.2.34 auth-port 1812 acct-port 1813
+ key XtimaCredit2026
+
+! --- LLDP / CDP ---
+lldp run
+no cdp run
+
+line con 0
+ exec-timeout 5 0
+ privilege level 15
+ logging synchronous
+
+line vty 0 4
+ exec-timeout 5 0
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory
+
+
+! ############################################################
+! 8. SWM3-SANTIAGO - SWITCH MULTILAYER CORE SANTIAGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname SWM3-SANTIAGO
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+enable secret XtimaCredit2026
+username soporte privilege 15 secret XtimaCredit2026
+
+! --- Usuarios del equipo ---
+username Enmanuel privilege 15 secret XtimaCredit2026
+username Jordy     privilege 15 secret XtimaCredit2026
+username Sael      privilege 15 secret XtimaCredit2026
+username Francisco privilege 15 secret XtimaCredit2026
+username Bryan     privilege 15 secret XtimaCredit2026
+username Scarlet   privilege 15 secret XtimaCredit2026
+
+! --- AAA + RADIUS ---
+aaa new-model
+aaa group server radius G-RADIUS
+ server name RADIUS-STGO
+
+aaa authentication login default group G-RADIUS local
+aaa authorization exec default group G-RADIUS local
+
+no ip domain-lookup
+ip domain name xtimacredit.com.do
+ip ssh version 2
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+crypto key generate rsa modulus 2048
+
+! --- NTP ---
+ntp server 192.168.3.9 prefer
+
+! --- VLANs Santiago ---
+vlan 15
+ name VENTAS
+vlan 16
+ name DATA_CENTER
+vlan 17
+ name ADMINISTRACION
+vlan 18
+ name MGMT_DISPOSITIVOS
+vlan 99
+ name NATIVA_STGO
+
+! --- Spanning Tree ---
+spanning-tree mode pvst
+spanning-tree extend system-id
+
+! --- LLDP ---
+lldp run
+no cdp run
+
+! --- EtherChannel (LACP hacia SW-STGO-AC1) ---
+interface range Ethernet0/1 - 2
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 14-18,99
+ switchport trunk native vlan 99
+ switchport mode trunk
+ switchport nonegotiate
+ channel-group 1 mode active
+ no shutdown
+
+interface Port-channel1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 14-18,99
+ switchport trunk native vlan 99
+ switchport mode trunk
+ switchport nonegotiate
+ no shutdown
+
+! --- Uplink a RO-STGO ---
+interface Ethernet0/0
+ no switchport
+ ip address 192.168.3.10 255.255.255.252
+ ip ospf network point-to-point
+ ip ospf 1 area 2
+ duplex full
+ no shutdown
+
+! --- Puerto deshabilitado (seguridad) ---
+interface range Ethernet0/3 , Ethernet1/0 - 3
+ description *** PUERTO DESHABILITADO POR SEGURIDAD ***
+ switchport access vlan 999
+ switchport mode access
+ switchport nonegotiate
+ shutdown
+
+! --- SVIs Santiago ---
+interface Vlan15
+ description **INTERFAZ RED VENTAS**
+ ip address 192.168.2.1 255.255.255.224
+ ip helper-address 192.168.2.34
+ ip ospf 1 area 2
+ no shutdown
+
+interface Vlan16
+ description **RED SERVIDORES**
+ ip address 192.168.2.33 255.255.255.240
+ ip ospf 1 area 2
+ no shutdown
+
+interface Vlan17
+ description **INTERFAZ RED ADMINISTRACION**
+ ip address 192.168.2.49 255.255.255.248
+ ip helper-address 192.168.2.34
+ ip ospf 1 area 2
+ no shutdown
+
+interface Vlan18
+ description **ADMINISTRACION DE DISPOSITIVOS**
+ ip address 192.168.2.65 255.255.255.224
+ ip ospf 1 area 2
+ no shutdown
+
+! --- OSPF ---
+router ospf 1
+ router-id 2.2.2.1
+ passive-interface default
+ no passive-interface Ethernet0/0
+
+! --- SNMP v3 ---
+access-list 99 permit 192.168.2.35
+snmp-server group ZABBIX-GRP v3 priv read ZABBIX-VIEW
+snmp-server view ZABBIX-VIEW iso included
+snmp-server community UNUSED RO 99
+snmp-server location Santiago-SW
+snmp-server contact noc@xtimacredit.com.do
+snmp-server host 192.168.2.35 version 3 priv zabbixuser
+
+! --- RADIUS ---
+radius server RADIUS-STGO
+ address ipv4 192.168.2.34 auth-port 1812 acct-port 1813
+ key XtimaCredit2026
+
+ip http server
+ip http secure-server
+
+line con 0
+ logging synchronous
+
+line vty 0 4
+!
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory
+
+
+! ############################################################
+! 9. SW-STGO-AC1 - SWITCH ACCESO SANTIAGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname SW-STGO-AC1
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+enable secret XtimaCredit2026
+username soporte privilege 15 secret XtimaCredit2026
+
+! --- AAA + RADIUS ---
+aaa new-model
+aaa group server radius G-RADIUS
+ server name RADIUS-STGO
+
+aaa authentication login default group G-RADIUS local
+aaa authentication dot1x default group G-RADIUS
+
+no ip routing
+no ip domain-lookup
+ip domain-name xtimacredit.com.do
+ip ssh version 2
+ip ssh time-out 60
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+crypto key generate rsa modulus 2048
+
+ip dhcp snooping vlan 14-16
+no ip dhcp snooping information option
+no ip dhcp snooping verify mac-address
+ip dhcp snooping
+
+! --- ARP Inspection ---
+ip arp inspection vlan 15-18
+ip arp inspection filter SERVIDORES_LINUX vlan 15
+ip arp inspection filter SERVIDORES_LINUX vlan 16 static
+
+! --- 802.1X ---
+dot1x system-auth-control
+
+! --- Spanning Tree Rapid ---
+spanning-tree mode rapid-pvst
+spanning-tree extend system-id
+lldp run
+no cdp run
+
+! --- EtherChannel a SWM3 (trunk) ---
+interface range Ethernet0/0 - 1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 15-18,99
+ switchport trunk native vlan 99
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ channel-group 1 mode active
+ no shutdown
+
+interface Port-channel1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 15-18,99
+ switchport trunk native vlan 99
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+! --- Puertos servidores VLAN 16 (Data Center) ---
+interface Ethernet0/2
+ switchport access vlan 16
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security
+ spanning-tree portfast edge
+ ip dhcp snooping limit rate 10
+ no shutdown
+
+interface Ethernet0/3
+ switchport access vlan 16
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 5014.b400.3c00
+ switchport port-security
+ spanning-tree portfast edge
+ ip dhcp snooping limit rate 10
+ no shutdown
+
+interface Ethernet1/0
+ switchport access vlan 16
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 50d3.5b00.3e00
+ switchport port-security
+ spanning-tree portfast edge
+ ip dhcp snooping trust
+ no shutdown
+
+! --- Puerto VLAN 15 Ventas ---
+interface Ethernet1/1
+ switchport access vlan 15
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.6856
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ no shutdown
+
+! --- Puerto VLAN 17 Admin ---
+interface Ethernet1/2
+ switchport access vlan 17
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.685a
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ no shutdown
+
+! --- Puerto deshabilitado ---
+interface Ethernet1/3
+ switchport access vlan 999
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ shutdown
+
+! --- 802.1X puertos (apagados/reserva) ---
+interface range Ethernet2/0 - 1
+ switchport access vlan 14
+ switchport mode access
+ switchport nonegotiate
+ authentication port-control auto
+ dot1x pae authenticator
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ shutdown
+
+interface range Ethernet2/2 - 3
+ switchport mode access
+ switchport nonegotiate
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ shutdown
+
+! --- ARP ACL servidores ---
+arp access-list SERVIDORES_LINUX
+ permit ip host 192.168.2.34 mac host 50d3.5b00.3e00
+ permit ip host 192.168.2.36 mac host 50c0.7a00.3d00
+ permit ip host 192.168.2.35 mac host 5014.b400.3c00
+
+! --- Management VLAN 18 ---
+interface Vlan18
+ description **ADMINISTRACION DE DISPOSITIVOS**
+ ip address 192.168.2.66 255.255.255.224
+ no shutdown
+
+ip default-gateway 192.168.2.65
+
+! --- SNMP v3 ---
+snmp-server group ZABBIX-GRP v3 priv read ZABBIX-VIEW
+snmp-server view ZABBIX-VIEW iso included
+snmp-server community UNUSED RO 99
+snmp-server location Santiago-SW
+snmp-server contact noc@xtimacredit.com.do
+snmp-server host 192.168.2.35 version 3 priv zabbixuser
+
+! --- RADIUS ---
+radius server RADIUS-STGO
+ address ipv4 192.168.2.34 auth-port 1812 acct-port 1813
+ key XtimaCredit2026
+
+ntp server 192.168.3.9 prefer
+ip http server
+ip http secure-server
+
+line con 0
+ logging synchronous
+
+line vty 0 4
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory
+
+
+! ############################################################
+! 10. R2-ROMANA - ROUTER BORDE LA ROMANA
+! ############################################################
+
+enable
+configure terminal
+
+hostname R2-ROMANA
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+username soporte privilege 15 secret XtimaCredit2026
+
+no ip domain lookup
+ip domain name xtimacredit.com.do
+ip ssh version 2
+ip ssh time-out 60
+crypto key generate rsa modulus 2048
+
+! VLSM LA ROMANA:
+! VLAN 19 DEPTO2: 192.168.2.96/26  GW: 192.168.2.97
+! VLAN 20 DEPTO1: 192.168.2.160/27 GW: 192.168.2.161
+! VLAN 21 DEPTO3: 192.168.2.192/28 GW: 192.168.2.193
+! VLAN 22 MGMT:   192.168.2.208/28 GW: 192.168.2.209 (/28 CORRECTO)
+
+! --- DHCP La Romana (desde router) ---
+ip dhcp pool VLAN19
+ network 192.168.2.64 255.255.255.192
+ default-router 192.168.2.97
+ dns-server 192.168.2.34
+ lease 7
+
+ip dhcp pool VLAN20
+ network 192.168.2.160 255.255.255.224
+ default-router 192.168.2.161
+ dns-server 192.168.2.34
+ lease 7
+
+ip dhcp pool VLAN21
+ network 192.168.2.192 255.255.255.240
+ default-router 192.168.2.193
+ dns-server 192.168.2.34
+ lease 7
+
+ip dhcp pool VLAN500
+ network 192.168.2.208 255.255.255.240
+ default-router 192.168.2.209
+ lease 7
+
+! --- Crypto DMVPN ---
+crypto isakmp policy 10
+ encr aes 256
+ hash sha256
+ authentication pre-share
+ group 14
+
+crypto isakmp key XTIME_VPN26 address 0.0.0.0
+
+crypto ipsec transform-set TS-DMVPN esp-aes 256 esp-sha256-hmac
+ mode transport
+
+crypto ipsec profile DMVPN-PROFILE
+ set transform-set TS-DMVPN
+
+! --- Tunnel DMVPN Spoke La Romana ---
+interface Tunnel0
+ description ** DMVPN SPOKE - LA ROMANA **
+ ip address 192.168.2.243 255.255.255.240
+ no ip redirects
+ ip nat inside
+ ip nhrp authentication XTIME26
+ ip nhrp map 192.168.2.241 10.0.0.163
+ ip nhrp map multicast 10.0.0.163
+ ip nhrp network-id 1
+ ip nhrp holdtime 300
+ ip nhrp nhs 192.168.2.241
+ ip ospf network point-to-multipoint
+ ip ospf dead-interval 40
+ ip ospf hello-interval 10
+ ip ospf 1 area 0
+ tunnel source Ethernet0/1
+ tunnel mode gre multipoint
+ tunnel key 12345
+ tunnel protection ipsec profile DMVPN-PROFILE
+ no shutdown
+
+! --- Interface LAN (subinterfaces hacia SWA13) ---
+interface Ethernet0/0
+ no ip address
+ no shutdown
+
+interface Ethernet0/0.19
+ description SUBINT-VLAN19
+ encapsulation dot1Q 19
+ ip address 192.168.2.97 255.255.255.192
+ ip nat inside
+
+interface Ethernet0/0.20
+ description SUBINT-VLAN20
+ encapsulation dot1Q 20
+ ip address 192.168.2.161 255.255.255.224
+ ip nat inside
+
+interface Ethernet0/0.21
+ description SUBINT-VLAN21
+ encapsulation dot1Q 21
+ ip address 192.168.2.193 255.255.255.240
+ ip nat inside
+
+interface Ethernet0/0.400
+ description VLAN NATIVA
+ encapsulation dot1Q 400 native
+
+interface Ethernet0/0.500
+ description MANAGEMENT
+ encapsulation dot1Q 500
+ ip address 192.168.2.209 255.255.255.240
+ ip ospf 1 area 3
+
+! --- Interface WAN ---
+interface Ethernet0/1
+ ip address dhcp
+ ip nat outside
+ no shutdown
+
+! --- OSPF ---
+router ospf 1
+ router-id 3.3.3.3
+ passive-interface default
+ no passive-interface Tunnel0
+ network 192.168.2.64 0.0.0.63 area 3
+ network 192.168.2.160 0.0.0.31 area 3
+ network 192.168.2.192 0.0.0.15 area 3
+ network 192.168.2.240 0.0.0.15 area 0
+
+ip route 0.0.0.0 0.0.0.0 dhcp 2
+
+! --- NAT ---
+ip access-list extended NAT-VPN
+ deny   ip 192.168.0.0 0.0.3.255 192.168.0.0 0.0.3.255
+ permit ip 192.168.2.160 0.0.0.31 any
+ permit ip 192.168.2.192 0.0.0.15 any
+ permit ip 192.168.2.64 0.0.0.63 any
+
+ip nat inside source list NAT-VPN interface Ethernet0/1 overload
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory
+
+
+! ############################################################
+! 11. SWA13 - SWITCH DISTRIBUCION LA ROMANA
+! ############################################################
+
+enable
+configure terminal
+
+hostname SWA13
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+username soporte privilege 15 secret XtimaCredit2026
+no aaa new-model
+
+no ip domain-lookup
+ip domain-name romana.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+ip ssh client algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+crypto key generate rsa modulus 2048
+
+spanning-tree mode pvst
+spanning-tree extend system-id
+
+! --- VLANs La Romana ---
+vlan 19
+ name DEPTO2
+vlan 20
+ name DEPTO1
+vlan 21
+ name DEPTO3
+vlan 22
+ name MANAGEMENT
+vlan 400
+ name NATIVA_ROMANA
+vlan 500
+ name MGMT_500
+
+! --- EtherChannel hacia SW-ROMANA-AC1 ---
+interface range Ethernet0/1 - 3
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 19-21,400,500
+ switchport trunk native vlan 400
+ switchport mode trunk
+ switchport nonegotiate
+ channel-group 1 mode active
+ no shutdown
+
+interface Port-channel1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 19-21,400,500
+ switchport trunk native vlan 400
+ switchport mode trunk
+ switchport nonegotiate
+ no shutdown
+
+! --- Uplink a R2-ROMANA ---
+interface Ethernet0/0
+ description Conexion al Router
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 19-22,400,500
+ switchport trunk native vlan 400
+ switchport mode trunk
+ switchport nonegotiate
+ no shutdown
+
+! --- Management VLAN 500 ---
+interface Vlan500
+ description VLAN MANAGEMENT
+ ip address 192.168.2.210 255.255.255.240
+ no shutdown
+
+ip default-gateway 192.168.2.209
+
+ip http server
+no ip http secure-server
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory
+
+
+! ############################################################
+! 12. SW-ROMANA-AC1 - SWITCH ACCESO LA ROMANA
+! ############################################################
+
+enable
+configure terminal
+
+hostname SW-ROMANA-AC1
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+username soporte privilege 15 secret XtimaCredit2026
+no aaa new-model
+no ip routing
+
+ip dhcp snooping vlan 17-22,99,400,500
+no ip dhcp snooping information option
+
+no ip domain-lookup
+ip domain-name xtimacredit.com.do
+ip ssh version 2
+ip ssh time-out 60
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+crypto key generate rsa modulus 2048
+
+spanning-tree mode pvst
+spanning-tree extend system-id
+
+! --- EtherChannel hacia SWA13 ---
+interface range Ethernet0/0 - 2
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 19-21,400,500
+ switchport trunk native vlan 400
+ switchport mode trunk
+ switchport nonegotiate
+ duplex full
+ channel-group 1 mode active
+ no shutdown
+
+interface Port-channel1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 19-21,400,500
+ switchport trunk native vlan 400
+ switchport mode trunk
+ switchport nonegotiate
+ no shutdown
+
+! --- Puerto deshabilitado por seguridad ---
+interface Ethernet0/3
+ description PUERTOS-APAGADOS
+ switchport access vlan 99
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ shutdown
+
+! --- Puertos acceso por VLAN ---
+interface Ethernet1/0
+ description ACCESO-VLAN19-DEPTO2
+ switchport access vlan 19
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.685d
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ no shutdown
+
+interface Ethernet1/1
+ description ACCESO-VLAN20-DEPTO1
+ switchport access vlan 20
+ switchport mode access
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.685c
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ no shutdown
+
+interface Ethernet1/2
+ description ACCESO-VLAN21-DEPTO3
+ switchport access vlan 21
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.685b
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ no shutdown
+
+interface Ethernet1/3
+ description ACCESO-VLAN500-MGMT
+ switchport access vlan 500
+ switchport mode access
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.6863
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ no shutdown
+
+! --- Puertos deshabilitados ---
+interface range Ethernet2/0 - 3
+ description PUERTOS-APAGADOS
+ switchport access vlan 99
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ shutdown
+
+! --- Management VLAN 500 ---
+interface Vlan500
+ ip address 192.168.2.210 255.255.255.240
+ no shutdown
+
+ip default-gateway 192.168.2.209
+
+ip http server
+ip http secure-server
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory
+
+! ============================================================
+! FIN DE SCRIPTS - XTIМACREDIT - TI-203 - ITLA 2026
+! ============================================================

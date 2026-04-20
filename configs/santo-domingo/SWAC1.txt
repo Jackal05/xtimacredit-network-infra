@@ -1,0 +1,112 @@
+! ############################################################
+! 4. SWAC1 - SWITCH ACCESO 1 (RRHH/DEPTO1) - SANTO DOMINGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname SWAC1
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+username soporte privilege 15 secret XtimaCredit2026
+no aaa new-model
+no ip routing
+
+no ip domain-lookup
+ip domain-name santodomingo.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+crypto key generate rsa modulus 2048
+
+ip dhcp snooping vlan 10-14,99,500
+no ip dhcp snooping information option
+
+spanning-tree mode pvst
+spanning-tree extend system-id
+
+! --- Uplinks (Trunk hacia SWM1 y SWM2) ---
+interface Ethernet0/0
+ description UPLINK-SWM1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10,14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ duplex full
+ no shutdown
+
+interface Ethernet1/0
+ description UPLINK-SWM2
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10,14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ duplex full
+ no shutdown
+
+! --- Puerto acceso RRHH ---
+interface Ethernet0/3
+ description PUERTOS-ACCESO RRHH
+ switchport access vlan 10
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.686a
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ no shutdown
+
+! --- Puertos inactivos (VLAN blackhole) ---
+interface range Ethernet0/1 - 2
+ description PUERTOS-APAGADOS
+ switchport access vlan 999
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ shutdown
+
+interface range Ethernet1/1 - 3
+ description PUERTOS-APAGADOS
+ switchport access vlan 999
+ switchport mode access
+ switchport nonegotiate
+ shutdown
+
+! --- Interfaz de management ---
+interface Vlan14
+ ip address 192.168.1.196 255.255.255.224
+ no shutdown
+
+ip default-gateway 192.168.1.193
+
+ip http server
+ip http secure-server
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory

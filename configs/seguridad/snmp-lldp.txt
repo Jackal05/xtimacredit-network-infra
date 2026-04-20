@@ -1,0 +1,68 @@
+! ============================================================
+! SNMP v3 + LLDP — CONFIGURACION DE MONITOREO
+! XtimaCredit - Proyecto TI-203 | ITLA 2026
+! Servidor Zabbix: 192.168.2.35
+! ============================================================
+! Aplicar en cada dispositivo (router o switch)
+! Cambiar snmp-server location segun el equipo
+
+! --- Vista SNMP ---
+snmp-server view ZABBIX-VIEW iso included
+
+! --- Grupo SNMP v3 con privacidad ---
+snmp-server group ZABBIX-GRP v3 priv read ZABBIX-VIEW
+
+! --- Usuario SNMP v3 ---
+! Autenticacion SHA, Cifrado AES 128
+snmp-server user zabbixuser ZABBIX-GRP v3 auth sha AuthPass2024! priv aes 128 PrivPass2024!
+
+! --- Host destino de traps ---
+snmp-server host 192.168.2.35 traps version 3 priv zabbixuser
+snmp-server enable traps
+
+! --- ACL para restringir acceso SNMP solo al servidor Zabbix ---
+access-list 99 permit 192.168.2.35
+snmp-server community UNUSED ro 99
+
+! --- Ubicacion y contacto (personalizar por dispositivo) ---
+snmp-server location [SEDE]-[DISPOSITIVO]
+snmp-server contact noc@xtimacredit.com.do
+
+! ============================================================
+! LLDP — Reemplaza CDP (mas estandar, compatible con Zabbix)
+! ============================================================
+
+! --- Desactivar CDP y activar LLDP ---
+no cdp run
+lldp run
+lldp timer 30
+lldp holdtime 120
+lldp reinit 2
+
+! --- Activar LLDP por interfaz (ejemplo) ---
+! En interfaces LAN internas: activar tx y rx
+interface [INTERFAZ-LAN]
+ lldp transmit
+ lldp receive
+
+! En interfaces WAN externas: desactivar tx y rx
+interface [INTERFAZ-WAN]
+ no lldp transmit
+ no lldp receive
+
+! ============================================================
+! NTP — Sincronizacion de Tiempo
+! ============================================================
+
+! --- En routers (servidor NTP maestro de su sede) ---
+! Fuente: servidor Linux de SD
+ntp server 192.168.2.34 prefer
+ntp update-calendar
+clock timezone AST -4 0
+ntp master 5
+access-list 10 permit 192.168.0.0 0.0.3.255
+ntp access-group serve 10
+
+! --- En switches de Santiago (apuntan a RO-STGO) ---
+! ntp server 192.168.3.9 prefer
+! clock timezone AST -4 0

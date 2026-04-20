@@ -1,0 +1,23 @@
+# Sistema operativo
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Archivos temporales de editores
+.vscode/
+.idea/
+*.bak
+
+# PNetLab / GNS3 labs (binarios grandes - usar LFS si se necesitan)
+*.unl
+*.gns3
+*.gns3project
+
+# Logs
+*.log
+
+# Archivos de contraseñas o claves privadas
+*.key
+*.pem
+secrets.txt

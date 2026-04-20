@@ -1,0 +1,202 @@
+! ############################################################
+! 3. SWM2 - SWITCH MULTILAYER 2 - SANTO DOMINGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname SWM2
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+enable secret XtimaCredit2026
+username soporte privilege 15 secret XtimaCredit2026
+
+no ip domain-lookup
+ip domain-name santodomingo.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+crypto key generate rsa modulus 2048
+
+! --- DHCP Snooping ---
+ip dhcp snooping vlan 10-14,500
+no ip dhcp snooping information option
+
+! --- VLANs ---
+vlan 10
+ name RRHH
+vlan 11
+ name MARKETING
+vlan 12
+ name SOPORTE
+vlan 13
+ name DESARROLLO
+vlan 14
+ name MANAGEMENT
+vlan 99
+ name NATIVA
+vlan 500
+ name MGMT_TRUNK
+
+! --- Spanning Tree (SWM2 es secundario prioridad 28672) ---
+spanning-tree mode rapid-pvst
+spanning-tree extend system-id
+spanning-tree vlan 10,20,30,40,50,99 priority 28672
+
+! --- EtherChannel con SWM1 ---
+interface range Ethernet0/1 - 3
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ channel-group 1 mode active
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Port-channel1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+! --- Uplink a R1-Core ---
+interface Ethernet0/0
+ description Conexion al R1
+ no switchport
+ ip address 192.168.3.6 255.255.255.252
+ ip ospf 1 area 1
+ duplex full
+ no shutdown
+
+! --- Trunks a Access Switches ---
+interface Ethernet1/0
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Ethernet1/1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Ethernet1/2
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10-14,500
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+interface Ethernet1/3
+ switchport access vlan 99
+ duplex full
+
+! --- SVIs HSRP (SWM2 secundario prioridad 110) ---
+interface Vlan10
+ description Vlan RRHH
+ ip address 192.168.0.3 255.255.255.128
+ ip access-group PROTECT_MANAGEMENT in
+ ip helper-address 192.168.3.5
+ standby version 2
+ standby 10 ip 192.168.0.1
+ standby 10 priority 110
+ standby 10 preempt
+ no shutdown
+
+interface Vlan11
+ description Vlan Marketing
+ ip address 192.168.0.131 255.255.255.128
+ ip access-group PROTECT_MANAGEMENT in
+ ip helper-address 192.168.3.5
+ standby version 2
+ standby 11 ip 192.168.0.129
+ standby 11 priority 110
+ standby 11 preempt
+ no shutdown
+
+interface Vlan12
+ description Vlan Soporte
+ ip address 192.168.1.3 255.255.255.128
+ ip access-group PROTECT_MANAGEMENT in
+ ip helper-address 192.168.3.5
+ standby version 2
+ standby 12 ip 192.168.1.1
+ standby 12 priority 110
+ standby 12 preempt
+ no shutdown
+
+interface Vlan13
+ description Vlan Desarrollo
+ ip address 192.168.1.131 255.255.255.192
+ ip access-group PROTECT_MANAGEMENT in
+ ip helper-address 192.168.3.5
+ standby version 2
+ standby 13 ip 192.168.1.129
+ standby 13 priority 110
+ standby 13 preempt
+ no shutdown
+
+interface Vlan14
+ description MANAGEMENT
+ ip address 192.168.1.195 255.255.255.224
+ ip helper-address 192.168.3.5
+ standby version 2
+ standby 14 ip 192.168.1.193
+ standby 14 preempt
+ no shutdown
+
+! --- OSPF ---
+router ospf 1
+ router-id 1.1.1.3
+ passive-interface default
+ no passive-interface Ethernet0/0
+ network 192.168.0.0 0.0.0.127 area 1
+ network 192.168.0.128 0.0.0.127 area 1
+ network 192.168.1.0 0.0.0.127 area 1
+ network 192.168.1.128 0.0.0.63 area 1
+ network 192.168.3.4 0.0.0.3 area 1
+
+! --- ACL MGMT ---
+ip access-list extended PROTECT_MANAGEMENT
+ deny   ip any 192.168.1.192 0.0.0.31
+ permit ip any any
+
+ip http server
+ip http secure-server
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory

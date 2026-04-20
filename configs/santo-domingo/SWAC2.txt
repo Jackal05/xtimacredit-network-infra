@@ -1,0 +1,94 @@
+! ############################################################
+! 5. SWAC2 - SWITCH ACCESO 2 (MARKETING) - SANTO DOMINGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname SWAC2
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+username soporte privilege 15 secret XtimaCredit2026
+no aaa new-model
+no ip routing
+
+no ip domain-lookup
+ip domain-name santodomingo.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+crypto key generate rsa modulus 2048
+
+spanning-tree mode pvst
+spanning-tree extend system-id
+
+! --- Uplinks ---
+interface Ethernet0/0
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 11,14
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ duplex full
+ no shutdown
+
+interface Ethernet0/1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 11
+ switchport trunk native vlan 500
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ duplex full
+ no shutdown
+
+! --- Puerto acceso Marketing ---
+interface Ethernet0/2
+ switchport access vlan 11
+ switchport mode access
+ switchport port-security maximum 3
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.686b
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ duplex full
+ no shutdown
+
+! --- Puertos inactivos ---
+interface range Ethernet0/3 , Ethernet1/0 - 3
+ switchport access vlan 99
+ no shutdown
+
+! --- Management ---
+interface Vlan14
+ ip address 192.168.1.197 255.255.255.224
+ no shutdown
+
+ip default-gateway 192.168.1.193
+
+ip http server
+ip http secure-server
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory

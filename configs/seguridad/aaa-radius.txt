@@ -1,0 +1,40 @@
+! ============================================================
+! AAA + RADIUS — CONFIGURACION CENTRALIZADA
+! XtimaCredit - Proyecto TI-203 | ITLA 2026
+! Se aplica a: R1-Core, RO-STGO, R2-ROMANA y switches core
+! ============================================================
+
+! --- Usuario local de emergencia (en caso de fallo RADIUS) ---
+username soporte privilege 15 secret XtimaCredit2026
+
+! --- Activar motor AAA ---
+aaa new-model
+
+! --- Definicion del servidor RADIUS centralizado ---
+! Servidor Linux en Santo Domingo (IP: 192.168.2.34)
+radius server RADIUS-CENTRAL
+ address ipv4 192.168.2.34 auth-port 1812 acct-port 1813
+ key cisco123
+exit
+
+! --- Grupo de servidores RADIUS ---
+aaa group server radius G-RADIUS
+ server name RADIUS-CENTRAL
+exit
+
+! --- Politicas AAA ---
+! Autenticacion: primero RADIUS, fallback a base local
+aaa authentication login default group G-RADIUS local
+! Autorizacion de exec: primero RADIUS, fallback local
+aaa authorization exec default group G-RADIUS local
+
+! --- Aplicar a lineas de administracion ---
+line con 0
+ login authentication default
+ logging synchronous
+exit
+
+line vty 0 4
+ login authentication default
+ transport input ssh
+exit

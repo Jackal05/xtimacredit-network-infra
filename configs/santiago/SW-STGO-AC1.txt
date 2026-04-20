@@ -1,0 +1,214 @@
+! ############################################################
+! 9. SW-STGO-AC1 - SWITCH ACCESO SANTIAGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname SW-STGO-AC1
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+enable secret XtimaCredit2026
+username soporte privilege 15 secret XtimaCredit2026
+
+! --- AAA + RADIUS ---
+aaa new-model
+aaa group server radius G-RADIUS
+ server name RADIUS-STGO
+
+aaa authentication login default group G-RADIUS local
+aaa authentication dot1x default group G-RADIUS
+
+no ip routing
+no ip domain-lookup
+ip domain-name xtimacredit.com.do
+ip ssh version 2
+ip ssh time-out 60
+ip ssh server algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+crypto key generate rsa modulus 2048
+
+ip dhcp snooping vlan 14-16
+no ip dhcp snooping information option
+no ip dhcp snooping verify mac-address
+ip dhcp snooping
+
+! --- ARP Inspection ---
+ip arp inspection vlan 15-18
+ip arp inspection filter SERVIDORES_LINUX vlan 15
+ip arp inspection filter SERVIDORES_LINUX vlan 16 static
+
+! --- 802.1X ---
+dot1x system-auth-control
+
+! --- Spanning Tree Rapid ---
+spanning-tree mode rapid-pvst
+spanning-tree extend system-id
+lldp run
+no cdp run
+
+! --- EtherChannel a SWM3 (trunk) ---
+interface range Ethernet0/0 - 1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 15-18,99
+ switchport trunk native vlan 99
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ channel-group 1 mode active
+ no shutdown
+
+interface Port-channel1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 15-18,99
+ switchport trunk native vlan 99
+ switchport mode trunk
+ switchport nonegotiate
+ ip arp inspection trust
+ ip dhcp snooping trust
+ no shutdown
+
+! --- Puertos servidores VLAN 16 (Data Center) ---
+interface Ethernet0/2
+ switchport access vlan 16
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security
+ spanning-tree portfast edge
+ ip dhcp snooping limit rate 10
+ no shutdown
+
+interface Ethernet0/3
+ switchport access vlan 16
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 5014.b400.3c00
+ switchport port-security
+ spanning-tree portfast edge
+ ip dhcp snooping limit rate 10
+ no shutdown
+
+interface Ethernet1/0
+ switchport access vlan 16
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 50d3.5b00.3e00
+ switchport port-security
+ spanning-tree portfast edge
+ ip dhcp snooping trust
+ no shutdown
+
+! --- Puerto VLAN 15 Ventas ---
+interface Ethernet1/1
+ switchport access vlan 15
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.6856
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ no shutdown
+
+! --- Puerto VLAN 17 Admin ---
+interface Ethernet1/2
+ switchport access vlan 17
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security mac-address sticky 0050.7966.685a
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ no shutdown
+
+! --- Puerto deshabilitado ---
+interface Ethernet1/3
+ switchport access vlan 999
+ switchport mode access
+ switchport nonegotiate
+ switchport port-security violation restrict
+ switchport port-security mac-address sticky
+ switchport port-security
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ shutdown
+
+! --- 802.1X puertos (apagados/reserva) ---
+interface range Ethernet2/0 - 1
+ switchport access vlan 14
+ switchport mode access
+ switchport nonegotiate
+ authentication port-control auto
+ dot1x pae authenticator
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ shutdown
+
+interface range Ethernet2/2 - 3
+ switchport mode access
+ switchport nonegotiate
+ spanning-tree portfast edge
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ shutdown
+
+! --- ARP ACL servidores ---
+arp access-list SERVIDORES_LINUX
+ permit ip host 192.168.2.34 mac host 50d3.5b00.3e00
+ permit ip host 192.168.2.36 mac host 50c0.7a00.3d00
+ permit ip host 192.168.2.35 mac host 5014.b400.3c00
+
+! --- Management VLAN 18 ---
+interface Vlan18
+ description **ADMINISTRACION DE DISPOSITIVOS**
+ ip address 192.168.2.66 255.255.255.224
+ no shutdown
+
+ip default-gateway 192.168.2.65
+
+! --- SNMP v3 ---
+snmp-server group ZABBIX-GRP v3 priv read ZABBIX-VIEW
+snmp-server view ZABBIX-VIEW iso included
+snmp-server community UNUSED RO 99
+snmp-server location Santiago-SW
+snmp-server contact noc@xtimacredit.com.do
+snmp-server host 192.168.2.35 version 3 priv zabbixuser
+
+! --- RADIUS ---
+radius server RADIUS-STGO
+ address ipv4 192.168.2.34 auth-port 1812 acct-port 1813
+ key XtimaCredit2026
+
+ntp server 192.168.3.9 prefer
+ip http server
+ip http secure-server
+
+line con 0
+ logging synchronous
+
+line vty 0 4
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory

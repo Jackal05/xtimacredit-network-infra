@@ -1,0 +1,156 @@
+! ############################################################
+! 7. RO-STGO - ROUTER BORDE SANTIAGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname RO-STGO
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+enable secret XtimaCredit2026
+username soporte privilege 15 secret XtimaCredit2026
+
+! --- AAA + RADIUS ---
+aaa new-model
+aaa group server radius G-RADIUS
+ server name RADIUS-CENTRAL
+
+aaa authentication login default group G-RADIUS local
+aaa authorization exec default group G-RADIUS local
+
+! --- Dominio y SSH ---
+no ip domain lookup
+ip domain name xtimacredit.com.do
+ip ssh version 2
+crypto key generate rsa modulus 2048
+
+! VLSM SANTIAGO:
+! VLAN 15 VENTAS:       192.168.2.0/27   GW: 192.168.2.1
+! VLAN 16 DATA CENTER:  192.168.2.32/28  GW: 192.168.2.33
+! VLAN 17 ADMIN:        192.168.2.48/29  GW: 192.168.2.49
+! VLAN 18 MGMT:         192.168.2.64/27  GW: 192.168.2.65
+! P2P STGO-CORE: 192.168.3.8/30   (E0/1)
+! P2P CORE-SW:   192.168.3.10/30  (al SWM3)
+
+! --- NTP ---
+ntp master 5
+ntp update-calendar
+ntp server 192.168.2.34 prefer
+ntp access-group serve 10
+
+! --- Crypto DMVPN ---
+crypto isakmp policy 10
+ encr aes 256
+ hash sha256
+ authentication pre-share
+ group 14
+
+crypto isakmp key XTIME_VPN26 address 0.0.0.0
+
+crypto ipsec transform-set TS-DMVPN esp-aes 256 esp-sha256-hmac
+ mode transport
+
+crypto ipsec profile DMVPN-PROFILE
+ set transform-set TS-DMVPN
+
+! --- Tunnel DMVPN (Spoke Santiago) ---
+interface Tunnel0
+ description ** DMVPN SPOKE - SANTIAGO **
+ ip address 192.168.2.242 255.255.255.240
+ no ip redirects
+ ip nat inside
+ ip nhrp authentication XTIME26
+ ip nhrp map 192.168.2.241 10.0.0.163
+ ip nhrp map multicast 10.0.0.163
+ ip nhrp network-id 1
+ ip nhrp holdtime 300
+ ip nhrp nhs 192.168.2.241
+ ip ospf network point-to-multipoint
+ ip ospf dead-interval 40
+ ip ospf hello-interval 10
+ ip ospf 1 area 0
+ tunnel source Ethernet0/0
+ tunnel mode gre multipoint
+ tunnel key 12345
+ tunnel protection ipsec profile DMVPN-PROFILE
+ no shutdown
+
+! --- Interface WAN (ISP) ---
+interface Ethernet0/0
+ description ** LINK TO ISP **
+ ip address dhcp
+ ip nat outside
+ no lldp transmit
+ no lldp receive
+ no shutdown
+
+! --- Interface LAN (hacia SWM3-SANTIAGO) ---
+interface Ethernet0/1
+ description ** LINK TO SW-STGO-CORE **
+ ip address 192.168.3.9 255.255.255.252
+ ip nat inside
+ ip ospf network point-to-point
+ ip ospf 1 area 2
+ no shutdown
+
+! --- OSPF ---
+router ospf 1
+ router-id 2.2.2.2
+ passive-interface default
+ no passive-interface Ethernet0/0
+ no passive-interface Ethernet0/1
+ no passive-interface Tunnel0
+ network 192.168.2.240 0.0.0.15 area 0
+ default-information originate
+
+! --- NAT ---
+ip access-list extended NAT-EXCLUCION
+ deny   ip 192.168.2.0 0.0.0.31 192.168.0.0 0.0.3.255
+ deny   ip 192.168.2.32 0.0.0.15 192.168.0.0 0.0.3.255
+ deny   ip 192.168.2.48 0.0.0.7 192.168.0.0 0.0.3.255
+ deny   ip 192.168.2.64 0.0.0.31 192.168.0.0 0.0.3.255
+ deny   ip 192.168.3.8 0.0.0.3 192.168.0.0 0.0.3.255
+ permit ip 192.168.0.0 0.0.3.255 any
+ deny   ip 192.168.2.240 0.0.0.15 192.168.0.0 0.0.3.255
+
+ip nat inside source list NAT-EXCLUCION interface Ethernet0/0 overload
+ip nat inside source static tcp 192.168.2.34 80 10.0.0.177 80 extendable
+
+! --- SNMP v3 ---
+access-list 99 permit 192.168.2.35
+snmp-server group ZABBIX-GRP v3 priv read ZABBIX-VIEW
+snmp-server view ZABBIX-VIEW iso included
+snmp-server community UNUSED RO 99
+snmp-server location Santiago-RO
+snmp-server contact noc@xtimacredit.com.do
+snmp-server host 192.168.2.35 version 3 priv zabbixuser
+
+! --- RADIUS ---
+radius server RADIUS-CENTRAL
+ address ipv4 192.168.2.34 auth-port 1812 acct-port 1813
+ key XtimaCredit2026
+
+! --- LLDP / CDP ---
+lldp run
+no cdp run
+
+line con 0
+ exec-timeout 5 0
+ privilege level 15
+ logging synchronous
+
+line vty 0 4
+ exec-timeout 5 0
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory

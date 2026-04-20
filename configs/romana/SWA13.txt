@@ -1,0 +1,94 @@
+! ############################################################
+! 11. SWA13 - SWITCH DISTRIBUCION LA ROMANA
+! ############################################################
+
+enable
+configure terminal
+
+hostname SWA13
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+username soporte privilege 15 secret XtimaCredit2026
+no aaa new-model
+
+no ip domain-lookup
+ip domain-name romana.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+ip ssh client algorithm encryption aes128-ctr aes192-ctr aes256-ctr
+crypto key generate rsa modulus 2048
+
+spanning-tree mode pvst
+spanning-tree extend system-id
+
+! --- VLANs La Romana ---
+vlan 19
+ name DEPTO2
+vlan 20
+ name DEPTO1
+vlan 21
+ name DEPTO3
+vlan 22
+ name MANAGEMENT
+vlan 400
+ name NATIVA_ROMANA
+vlan 500
+ name MGMT_500
+
+! --- EtherChannel hacia SW-ROMANA-AC1 ---
+interface range Ethernet0/1 - 3
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 19-21,400,500
+ switchport trunk native vlan 400
+ switchport mode trunk
+ switchport nonegotiate
+ channel-group 1 mode active
+ no shutdown
+
+interface Port-channel1
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 19-21,400,500
+ switchport trunk native vlan 400
+ switchport mode trunk
+ switchport nonegotiate
+ no shutdown
+
+! --- Uplink a R2-ROMANA ---
+interface Ethernet0/0
+ description Conexion al Router
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 19-22,400,500
+ switchport trunk native vlan 400
+ switchport mode trunk
+ switchport nonegotiate
+ no shutdown
+
+! --- Management VLAN 500 ---
+interface Vlan500
+ description VLAN MANAGEMENT
+ ip address 192.168.2.210 255.255.255.240
+ no shutdown
+
+ip default-gateway 192.168.2.209
+
+ip http server
+no ip http secure-server
+
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+end
+write memory

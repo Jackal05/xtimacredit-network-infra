@@ -1,0 +1,118 @@
+! ############################################################
+! 1. R1-CORE - ROUTER CENTRAL SANTO DOMINGO
+! ############################################################
+
+enable
+configure terminal
+
+hostname R1-Core
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+
+! --- Credenciales ---
+enable secret XtimaCredit2026
+username soporte privilege 15 secret XtimaCredit2026
+
+! --- Dominio y SSH ---
+no ip domain lookup
+ip domain name santodomingo.xtimacredit
+ip ssh version 2
+ip ssh time-out 60
+crypto key generate rsa modulus 2048
+
+! --- DHCP Pools Santo Domingo ---
+ip dhcp relay information trust-all
+ip dhcp excluded-address 192.168.0.1 192.168.0.9
+ip dhcp excluded-address 192.168.0.129 192.168.0.137
+ip dhcp excluded-address 192.168.1.1 192.168.1.9
+ip dhcp excluded-address 192.168.1.129 192.168.1.137
+ip dhcp excluded-address 192.168.1.193 192.168.1.198
+
+ip dhcp pool VLAN10
+ network 192.168.0.0 255.255.255.128
+ default-router 192.168.0.1
+ dns-server 192.168.2.34
+ lease 7
+
+ip dhcp pool VLAN11
+ network 192.168.0.128 255.255.255.128
+ default-router 192.168.0.129
+ dns-server 192.168.2.34
+ lease 7
+
+ip dhcp pool VLAN12
+ network 192.168.1.0 255.255.255.128
+ default-router 192.168.1.1
+ dns-server 192.168.2.34
+ lease 7
+
+ip dhcp pool VLAN13
+ network 192.168.1.128 255.255.255.192
+ default-router 192.168.1.129
+ dns-server 192.168.2.34
+ lease 7
+
+! --- Interfaces ---
+interface Ethernet0/0
+ description Conexion al SWM1
+ ip address 192.168.3.1 255.255.255.252
+ ip nat inside
+ ip ospf 1 area 1
+ no shutdown
+
+interface Ethernet0/1
+ description Conexion al SWM2
+ ip address 192.168.3.5 255.255.255.252
+ ip nat inside
+ ip ospf 1 area 1
+ no shutdown
+
+interface Ethernet0/2
+ description LINK ISP - WAN
+ ip address dhcp
+ ip nat outside
+ no shutdown
+
+interface Ethernet0/3
+ description PUERTO_NO_USADO
+ shutdown
+
+! --- OSPF ---
+router ospf 1
+ router-id 1.1.1.1
+ passive-interface default
+ no passive-interface Ethernet0/0
+ no passive-interface Ethernet0/1
+ network 192.168.3.0 0.0.0.3 area 1
+ network 192.168.3.4 0.0.0.3 area 1
+ default-information originate
+
+! --- NAT ---
+ip access-list extended NAT-INTERNAS
+ deny   ip 192.168.0.0 0.0.3.255 192.168.0.0 0.0.3.255
+ permit ip 192.168.0.0 0.0.3.255 any
+
+ip nat inside source list NAT-INTERNAS interface Ethernet0/2 overload
+
+! --- Acceso Remoto ---
+line con 0
+ logging synchronous
+ login local
+
+line vty 0 4
+ login local
+ transport input ssh
+
+! --- Banner ---
+banner motd #
+***********************************************
+UNAUTHORIZED ACCESS IS PROHIBITED!
+XtimaCredit - 2026
+***********************************************
+#
+
+no ip http server
+no ip http secure-server
+end
+write memory
